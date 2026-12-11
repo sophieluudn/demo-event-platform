@@ -1,0 +1,33 @@
+{
+  "name": "demo-event-platform",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run build:standalone && vite build && node scripts/prepare-sites-build.mjs",
+    "build:standalone": "node scripts/build-standalone.mjs",
+    "preview": "vite preview",
+    "test:sites": "node --test tests/sites-worker.test.mjs",
+    "test:demo": "node --test tests/demo-workflows.test.mjs tests/staff-sorting.test.mjs"
+  },
+  "dependencies": {
+    "@ant-design/icons": "^6.3.4",
+    "@tiptap/extension-image": "^3.35.2",
+    "@tiptap/extension-table": "^3.35.2",
+    "@tiptap/extension-text-align": "^3.35.2",
+    "@tiptap/extension-text-style": "^3.35.2",
+    "@tiptap/react": "^3.35.2",
+    "@tiptap/starter-kit": "^3.35.2",
+    "@vitejs/plugin-react": "5.0.4",
+    "jsqr": "^1.4.0",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "vite": "6.4.2",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "qrcode": "^1.5.4"
+  }
+}

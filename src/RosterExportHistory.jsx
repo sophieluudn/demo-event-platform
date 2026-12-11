@@ -1,0 +1,16 @@
+import { useState } from 'react';
+import { CaretUpOutlined, CaretDownOutlined, LeftOutlined, RightOutlined } from '@ant-design/icons';
+import { Dialog, downloadExcel } from './pages.jsx';
+
+export function RosterExportHistory({logs,columns,close}) {
+  const [sort,setSort]=useState({field:'time',direction:-1}),[page,setPage]=useState(1),[size,setSize]=useState(20);
+  const time=log=>log.createdAt?new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(log.createdAt):log.time||'—';
+  const name=log=>log.exporterName||log.exporter||'尚未記錄';
+  const list=[...logs].sort((a,b)=>new Intl.Collator('zh-Hant',{numeric:true}).compare(sort.field==='name'?name(a):time(a),sort.field==='name'?name(b):time(b))*sort.direction);
+  const pages=Math.max(1,Math.ceil(list.length/size)),current=Math.min(page,pages),visible=list.slice((current-1)*size,current*size);
+  const header=(label,field)=><th aria-sort={sort.field===field?sort.direction===1?'ascending':'descending':'none'}><button type="button" className="staff-sort-button" aria-label={`依${label}排序`} onClick={()=>{setSort(previous=>({field,direction:previous.field===field?-previous.direction:1}));setPage(1);}}>{label}<span className="staff-sort-icons" aria-hidden="true"><CaretUpOutlined className={sort.field===field&&sort.direction===1?'active':''}/><CaretDownOutlined className={sort.field===field&&sort.direction===-1?'active':''}/></span></button></th>;
+  return <Dialog className="program-dialog roster-history-dialog" title="報名資料匯出紀錄" close={close}>
+    <div className="table-scroll"><table className="roster-history-table"><colgroup><col style={{width:140}}/><col style={{width:200}}/><col/></colgroup><thead><tr>{header('人員名稱','name')}{header('匯出時間','time')}<th>匯出檔案url</th></tr></thead><tbody>{visible.map((log,index)=><tr key={log.id??`${log.createdAt}-${index}`}><td>{name(log)}</td><td>{time(log)}</td><td>{(!log.status||log.status==='完成')&&Array.isArray(log.rows)?<a href="#" onClick={event=>{event.preventDefault();downloadExcel('活動名單',log.columns||columns,log.rows);}}>下載檔案</a>:log.status||'—'}</td></tr>)}{!visible.length&&<tr><td colSpan="3" className="empty-state">暫無匯出紀錄</td></tr>}</tbody></table></div>
+    <div className="table-footer roster-history-footer"><div>第 {list.length?(current-1)*size+1:0} 到第 {Math.min(current*size,list.length)} 項記錄，總共 {list.length} 項記錄 每頁顯示 <select aria-label="每頁顯示筆數" value={size} onChange={event=>{setSize(Number(event.target.value));setPage(1);}}>{[10,20,50,100].map(value=><option key={value}>{value}</option>)}</select> 項記錄</div><nav className="pagination" aria-label="報名資料匯出紀錄分頁"><button aria-label="上一頁" disabled={current===1} onClick={()=>setPage(current-1)}><LeftOutlined/></button><button className="active" aria-current="page">{current}</button><button aria-label="下一頁" disabled={current===pages} onClick={()=>setPage(current+1)}><RightOutlined/></button><span>前往</span><input type="number" aria-label="前往頁碼" min="1" max={pages} value={current} onChange={event=>setPage(Math.max(1,Math.min(pages,Number(event.target.value)||1)))}/><span>頁</span></nav></div>
+  </Dialog>;
+}

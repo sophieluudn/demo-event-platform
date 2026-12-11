@@ -1,0 +1,55 @@
+import { useEffect, useRef, useState } from 'react';
+import { useEditor, EditorContent } from '@tiptap/react';
+import StarterKit from '@tiptap/starter-kit';
+import TextAlign from '@tiptap/extension-text-align';
+import { TextStyle, Color } from '@tiptap/extension-text-style';
+import Image from '@tiptap/extension-image';
+import { TableKit } from '@tiptap/extension-table';
+import { BoldOutlined, ItalicOutlined, UnderlineOutlined, StrikethroughOutlined, DownOutlined, AlignLeftOutlined, AlignCenterOutlined, AlignRightOutlined, UnorderedListOutlined, OrderedListOutlined, LinkOutlined, PictureOutlined, TableOutlined, FullscreenOutlined, FullscreenExitOutlined, EyeOutlined } from '@ant-design/icons';
+import { Dialog } from './pages.jsx';
+
+const svg=path=>function Icon(){return <span className="anticon" aria-hidden="true"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{path}</svg></span>;};
+const UndoOutlined=svg(<><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></>);
+const RedoOutlined=svg(<><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></>);
+const CodeOutlined=svg(<><path d="m8 7-5 5 5 5"/><path d="m16 7 5 5-5 5"/></>);
+const blocks=[['paragraph','段落'],['h1','標題 1'],['h2','標題 2'],['h3','標題 3'],['h4','標題 4']];
+const colors=['#303133','#606266','#909399','#f56c6c','#e6a23c','#67c23a','#1677ff','#722ed1'];
+
+/** Rich text editor following the activity editor screenshot toolbar. */
+export function RichText({label,value,onChange,readOnly=false,placeholder='',link=true,minHeight=260,insertRef}) {
+  const onChangeRef=useRef(onChange);onChangeRef.current=onChange;
+  const editor=useEditor({extensions:[StarterKit.configure({link:{openOnClick:false}}),TextStyle,Color,TextAlign.configure({types:['heading','paragraph']}),Image.configure({allowBase64:true}),TableKit.configure({table:{resizable:false}})],editable:!readOnly,content:value||'',immediatelyRender:false,shouldRerenderOnTransaction:true,onUpdate:({editor})=>onChangeRef.current?.(editor.isEmpty?'':editor.getHTML()),editorProps:{attributes:{'aria-label':label,class:'rich-content','data-placeholder':placeholder}}});
+  const [source,setSource]=useState(null),[full,setFull]=useState(false),[menu,setMenu]=useState(''),[linkDraft,setLinkDraft]=useState(null),[preview,setPreview]=useState(false);
+  const imageInput=useRef(null),wrapper=useRef(null);
+  useEffect(()=>{if(editor&&!editor.isFocused&&(editor.isEmpty?'':editor.getHTML())!==(value||''))editor.commands.setContent(value||'',{emitUpdate:false});},[value,editor]);
+  useEffect(()=>{if(!menu)return undefined;const close=event=>{if(!wrapper.current?.contains(event.target))setMenu('');};document.addEventListener('mousedown',close);return()=>document.removeEventListener('mousedown',close);},[menu]);
+  useEffect(()=>{if(!full)return undefined;const key=event=>{if(event.key==='Escape'){event.stopImmediatePropagation();setFull(false);}};document.addEventListener('keydown',key,true);return()=>document.removeEventListener('keydown',key,true);},[full]);
+  useEffect(()=>{if(editor&&insertRef)insertRef(text=>editor.chain().focus().insertContent(text).run());},[editor]);
+  if(!editor)return <div className="rich-editor">載入編輯器…</div>;
+  const $from=editor.state.selection.$from,tags={paragraph:'p',bulletList:'ul',orderedList:'ol',listItem:'li',blockquote:'blockquote',codeBlock:'pre',table:'table',tableRow:'tr',tableCell:'td',tableHeader:'th',image:'img'};
+  const path=Array.from({length:$from.depth},(_,i)=>$from.node(i+1)).filter((node,i,nodes)=>!(node.type.name==='paragraph'&&['listItem','tableCell','tableHeader'].includes(nodes[i-1]?.type.name))).map(node=>node.type.name==='heading'?`h${node.attrs.level}`:tags[node.type.name]||node.type.name);
+  const state={path:path.length?path:['p'],block:editor.isActive('heading')?`h${editor.getAttributes('heading').level}`:'paragraph',node:editor.state.selection.$from.parent.type.name,level:editor.getAttributes('heading').level,empty:editor.isEmpty,color:editor.getAttributes('textStyle').color,undo:editor.can().undo(),redo:editor.can().redo(),marks:Object.fromEntries(['bold','italic','underline','strike','bulletList','orderedList','link'].map(name=>[name,editor.isActive(name)])),align:['left','center','right'].find(align=>editor.isActive({textAlign:align}))};
+  if(readOnly)return <EditorContent editor={editor}/>;
+  const chain=()=>editor.chain().focus();
+  const button=(name,Icon,action,active,disabled)=><button type="button" key={name} aria-label={name} title={name} aria-pressed={active===undefined?undefined:!!active} className={active?'active':''} disabled={disabled||source!==null} onMouseDown={event=>event.preventDefault()} onClick={action}><Icon/></button>;
+  const setBlock=next=>next==='paragraph'?chain().setParagraph().run():chain().setHeading({level:Number(next.slice(1))}).run();
+  const pickImage=event=>{const file=event.target.files[0];event.target.value='';if(!file)return;if(!/^image\/(jpeg|png|webp|gif)$/.test(file.type)){window.alert('僅支援 JPEG / PNG / WebP / GIF 圖檔');return;}if(file.size>500*1024){window.alert('圖檔須小於 500 KB');return;}const reader=new FileReader();reader.onload=()=>chain().setImage({src:reader.result,alt:file.name}).run();reader.readAsDataURL(file);};
+  const table=[['插入表格（3×3）',()=>chain().insertTable({rows:3,cols:3,withHeaderRow:true}).run()],['新增列',()=>chain().addRowAfter().run()],['新增欄',()=>chain().addColumnAfter().run()],['刪除列',()=>chain().deleteRow().run()],['刪除欄',()=>chain().deleteColumn().run()],['刪除表格',()=>chain().deleteTable().run()]];
+  return <div ref={wrapper} className={`rich-editor ${full?'fullscreen':''}`} style={{'--rich-min-height':`${minHeight}px`}}>
+    <div className="rich-toolbar" role="toolbar" aria-label={`${label}格式`}>
+      <span className="rich-group">{button('復原',UndoOutlined,()=>chain().undo().run(),undefined,!state.undo)}{button('重做',RedoOutlined,()=>chain().redo().run(),undefined,!state.redo)}</span>
+      <span className="rich-group"><select aria-label="段落格式" value={state.block} disabled={source!==null} onChange={event=>setBlock(event.target.value)}>{blocks.map(([key,name])=><option key={key} value={key}>{name}</option>)}</select></span>
+      <span className="rich-group">{button('粗體',BoldOutlined,()=>chain().toggleBold().run(),state.marks.bold)}{button('斜體',ItalicOutlined,()=>chain().toggleItalic().run(),state.marks.italic)}{button('底線',UnderlineOutlined,()=>chain().toggleUnderline().run(),state.marks.underline)}{button('刪除線',StrikethroughOutlined,()=>chain().toggleStrike().run(),state.marks.strike)}</span>
+      <span className="rich-group rich-menu-anchor"><button type="button" className="rich-color" aria-label="文字顏色" aria-expanded={menu==='color'} disabled={source!==null} onMouseDown={event=>event.preventDefault()} onClick={()=>setMenu(menu==='color'?'':'color')}><span style={{borderColor:state.color||'#303133'}}>A</span><DownOutlined/></button>{menu==='color'&&<div className="rich-menu rich-colors" role="menu">{colors.map(color=><button type="button" key={color} role="menuitem" aria-label={`顏色 ${color}`} style={{background:color}} onMouseDown={event=>event.preventDefault()} onClick={()=>{chain().setColor(color).run();setMenu('');}}/>)}<button type="button" className="rich-color-reset" onMouseDown={event=>event.preventDefault()} onClick={()=>{chain().unsetColor().run();setMenu('');}}>預設顏色</button></div>}</span>
+      <span className="rich-group">{button('靠左對齊',AlignLeftOutlined,()=>chain().setTextAlign('left').run(),state.align==='left')}{button('置中對齊',AlignCenterOutlined,()=>chain().setTextAlign('center').run(),state.align==='center')}{button('靠右對齊',AlignRightOutlined,()=>chain().setTextAlign('right').run(),state.align==='right')}</span>
+      <span className="rich-group">{button('項目符號清單',UnorderedListOutlined,()=>chain().toggleBulletList().run(),state.marks.bulletList)}{button('編號清單',OrderedListOutlined,()=>chain().toggleOrderedList().run(),state.marks.orderedList)}</span>
+      <span className="rich-group">{link&&button('插入連結',LinkOutlined,()=>setLinkDraft(editor.getAttributes('link').href||'https://'),state.marks.link)}{button('插入圖片',PictureOutlined,()=>imageInput.current.click())}<span className="rich-menu-anchor"><button type="button" className="rich-table" aria-label="表格" aria-expanded={menu==='table'} disabled={source!==null} onMouseDown={event=>event.preventDefault()} onClick={()=>setMenu(menu==='table'?'':'table')}><TableOutlined/><DownOutlined/></button>{menu==='table'&&<div className="rich-menu" role="menu">{table.map(([name,action],index)=><button type="button" role="menuitem" key={name} disabled={index>0&&!editor.isActive('table')} onMouseDown={event=>event.preventDefault()} onClick={()=>{action();setMenu('');}}>{name}</button>)}</div>}</span></span>
+      <span className="rich-group"><button type="button" aria-label="原始碼" title="原始碼" aria-pressed={source!==null} className={source!==null?'active':''} onClick={()=>{if(source===null)setSource(editor.getHTML());else{editor.commands.setContent(source,{emitUpdate:true});setSource(null);}}}><CodeOutlined/></button>{button(full?'結束全螢幕':'全螢幕',full?FullscreenExitOutlined:FullscreenOutlined,()=>setFull(!full),full)}{button('預覽',EyeOutlined,()=>setPreview(true))}</span>
+      <input ref={imageInput} hidden type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={pickImage}/>
+    </div>
+    {source!==null?<textarea className="rich-source" aria-label={`${label} HTML 原始碼`} value={source} onChange={event=>setSource(event.target.value)}/>:<div className={`rich-body ${state.empty&&placeholder?'is-empty':''}`}><EditorContent editor={editor}/></div>}
+    <div className="rich-status" aria-label="目前位置">{source!==null?'html':state.path.join(' › ')}</div>
+    {linkDraft!==null&&<Dialog className="program-dialog rich-link-dialog" title="插入連結" close={()=>setLinkDraft(null)}><form onSubmit={event=>{event.preventDefault();const href=linkDraft.trim();if(!href||href==='https://')chain().extendMarkRange('link').unsetLink().run();else if(!/^(https?:|mailto:|tel:)/i.test(href)){window.alert('請輸入 http(s)://、mailto: 或 tel: 開頭的網址');return;}else chain().extendMarkRange('link').setLink({href}).run();setLinkDraft(null);}}><label className="program-form-row"><span>網址</span><input autoFocus value={linkDraft} onChange={event=>setLinkDraft(event.target.value)}/></label><div className="program-dialog-actions"><button type="button" className="secondary-button" onClick={()=>setLinkDraft(null)}>取消</button><button className="primary-button">確定</button></div></form></Dialog>}
+    {preview&&<Dialog className="program-dialog rich-preview-dialog" title={`${label}預覽`} close={()=>setPreview(false)}><iframe className="rich-preview" title={`${label}預覽內容`} sandbox="" srcDoc={`<!doctype html><meta charset="utf-8"><style>body{margin:16px;font:14px/1.7 'Noto Sans TC',sans-serif;color:#303133}img{max-width:100%}table{border-collapse:collapse}td,th{border:1px solid #dcdfe6;padding:6px 10px}</style>${source??editor.getHTML()}`}/></Dialog>}
+  </div>;
+}
